@@ -1,4 +1,4 @@
-member_id,member_name,plan_id,age_range,diagnoses,prior_medications,active_plan
-M-0001,John Doe,Plan_Silver,45 - 54,Type 2 Diabetes,Metformin,TRUE
-M-0002,Jordan Pickford,Plan_Gold,61 - 70,,,TRUE
-M-0003,Declan Rice,Plan_Gold,45 - 54,Type 2 Diabetes,Metformin|Jardiance,TRUE
+member_id,member_name,plan_id,plan_name,age_range,diagnoses,prior_medications,active_plan
+M-0001,John Doe,Plan_Silver,Silver HMO Synthetic Plan,45 - 54,Type 2 Diabetes,Metformin,TRUE
+M-0002,Jordan Pickford,Plan_Gold,Gold PPO Synthetic Plan,61 - 70,,,TRUE
+M-0003,Declan Rice,Plan_Gold,Gold PPO Synthetic Plan,45 - 54,Type 2 Diabetes,Metformin|Jardiance,TRUE

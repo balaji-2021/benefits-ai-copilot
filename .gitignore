@@ -18,7 +18,16 @@ env/
 # Local application state
 .local/
 chroma/
+chroma_db/
+vector_db/
+*.faiss
+*.index
+logs/
 *.log
+
+# Generated evaluation output (input cases in data/ remain tracked)
+eval_outputs/
+evaluation_results/
 
 # IDE and OS files
 .vscode/
