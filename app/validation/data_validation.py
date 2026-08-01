@@ -49,6 +49,8 @@ REQUIRED_COLUMNS: dict[str, tuple[str, ...]] = {
         "expected_intent",
         "expected_coverage_status",
         "expected_escalation",
+        "expected_trigger_detected",
+        "confidence_applicable",
         "expected_confidence",
         "expected_sources",
         "confidence_rationale",

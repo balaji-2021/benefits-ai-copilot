@@ -79,3 +79,31 @@ def build_coverage_response(
         evidence_package=evidence,
         escalation=escalation,
     )
+
+
+def build_plan_benefit_response(
+    evidence: EvidencePackage,
+    confidence: ConfidenceResult,
+) -> CoverageResult:
+    """Build a sourced plan-benefit explanation without a coverage decision."""
+    if evidence.member_context is None or evidence.plan_context is None:
+        raise ValueError("A plan-benefit response requires resolved member and plan context")
+    if not evidence.benefit_evidence:
+        raise ValueError("A plan-benefit response requires approved benefit evidence")
+    if evidence.missing_evidence or evidence.evidence_conflicts:
+        raise ValueError("A plan-benefit response requires complete, consistent evidence")
+
+    plan = evidence.plan_context
+    return CoverageResult(
+        coverage_status=None,
+        plain_language_explanation=(
+            f"{plan.plan_name} includes this pharmacy benefit design: "
+            f"{plan.pharmacy_benefit_design}."
+        ),
+        restrictions=[],
+        supporting_evidence=_supporting_evidence(evidence),
+        confidence=confidence,
+        recommended_next_steps=["Review the cited plan benefit summary."],
+        evidence_package=evidence,
+        escalation=None,
+    )

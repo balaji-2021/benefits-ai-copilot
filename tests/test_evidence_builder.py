@@ -4,7 +4,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from app.services.evidence_builder import build_evidence_package
+from app.services.evidence_builder import (
+    build_evidence_package,
+    build_plan_benefit_evidence_package,
+)
 
 
 def _write_project_data(data_dir: Path, *, multiple_plans: bool = False) -> None:
@@ -120,6 +123,39 @@ def test_optional_plan_selection_resolves_multiple_active_plans(
 
     assert package.member_context is not None
     assert package.member_context.plan_id == "Plan_Gold"
+    assert package.evidence_conflicts == []
+
+
+def test_builds_plan_benefit_evidence_from_matching_approved_summary(
+    tmp_path: Path,
+) -> None:
+    data_dir, policy_dir, benefit_dir = _project_directories(tmp_path)
+    _write_project_data(data_dir)
+    summary = benefit_dir / "Gold_PPO_Synthetic_Plan_Benefit_Summary.txt"
+    summary.write_text(
+        "Pharmacy benefits are included.",
+        encoding="utf-8",
+    )
+
+    package = build_plan_benefit_evidence_package(
+        "Alex Smith",
+        data_dir=data_dir,
+        policy_dir=policy_dir,
+        benefit_summary_dir=benefit_dir,
+    )
+
+    assert package.medication == "Not applicable"
+    assert package.member_context is not None
+    assert package.plan_context is not None
+    assert package.formulary_evidence is None
+    assert package.policy_evidence == []
+    assert len(package.benefit_evidence) == 1
+    assert package.benefit_evidence[0].document_category == "benefit_summary"
+    assert package.benefit_evidence[0].content_text == (
+        "Pharmacy benefits are included."
+    )
+    assert str(summary.resolve()) in package.evidence_sources
+    assert package.missing_evidence == []
     assert package.evidence_conflicts == []
 
 

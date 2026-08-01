@@ -15,7 +15,10 @@ from app.models import (
     PolicyEvidence,
     SupportDestination,
 )
-from app.services.response_builder import build_coverage_response
+from app.services.response_builder import (
+    build_coverage_response,
+    build_plan_benefit_response,
+)
 
 
 def _confidence(score: int) -> ConfidenceResult:
@@ -150,3 +153,41 @@ def test_standard_response_without_formulary_evidence_is_rejected() -> None:
 
     with pytest.raises(ValueError, match="requires exact formulary evidence"):
         build_coverage_response(evidence, _confidence(100))
+
+
+def test_plan_benefit_response_uses_plan_and_approved_summary_only() -> None:
+    evidence = _evidence()
+    evidence.medication = "Not applicable"
+    evidence.formulary_evidence = None
+    evidence.policy_evidence = []
+    evidence.benefit_evidence = [
+        PolicyEvidence(
+            filename="Gold_Plan_Benefit_Summary.pdf",
+            source_path="benefit_summaries/Gold_Plan_Benefit_Summary.pdf",
+            document_category="benefit_summary",
+            page_number=1,
+            content_text="Pharmacy benefits are included.",
+        )
+    ]
+    evidence.evidence_sources = ["data/health_plans.csv"]
+    confidence = ConfidenceResult(
+        exact_formulary_match_points=0,
+        supporting_policy_points=0,
+        no_evidence_conflicts_points=20,
+        member_plan_resolved_points=10,
+        score=30,
+        meets_threshold=False,
+        decision="escalate",
+    )
+
+    result = build_plan_benefit_response(evidence, confidence)
+
+    assert result.coverage_status is None
+    assert result.escalation is None
+    assert result.plain_language_explanation == (
+        "Gold Plan includes this pharmacy benefit design: Integrated."
+    )
+    assert result.supporting_evidence == [
+        "data/health_plans.csv",
+        "benefit_summaries/Gold_Plan_Benefit_Summary.pdf, page 1",
+    ]

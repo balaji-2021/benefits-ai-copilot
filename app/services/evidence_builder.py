@@ -148,6 +148,130 @@ def _load_applicable_policy(
     return [PolicyEvidence(**record) for record in records]
 
 
+def _load_plan_benefit_summary(
+    plan_context: PlanContext,
+    policy_dir: Path,
+    benefit_summary_dir: Path,
+    sources: list[str],
+    missing: list[str],
+    conflicts: list[str],
+) -> list[PolicyEvidence]:
+    expected_stem = (
+        plan_context.plan_name.replace(" ", "_") + "_Benefit_Summary"
+    ).casefold()
+    matches = [
+        path
+        for path in sorted(benefit_summary_dir.rglob("*"))
+        if path.is_file()
+        and path.suffix.casefold() in SUPPORTED_DOCUMENT_EXTENSIONS
+        and path.stem.casefold() == expected_stem
+    ]
+    if not matches:
+        missing.append(f"Benefit summary for plan '{plan_context.plan_id}'")
+        return []
+    if len(matches) > 1:
+        conflicts.append(
+            f"Multiple benefit summaries match plan '{plan_context.plan_id}'"
+        )
+        return []
+
+    try:
+        records = load_document(
+            matches[0],
+            policy_dir=policy_dir,
+            benefit_summary_dir=benefit_summary_dir,
+        )
+    except DocumentLoadError as exc:
+        missing.append(
+            f"Unreadable benefit summary for plan '{plan_context.plan_id}': {exc}"
+        )
+        return []
+
+    _append_unique(sources, str(matches[0].resolve()))
+    return [PolicyEvidence(**record) for record in records]
+
+
+def build_plan_benefit_evidence_package(
+    member_name: str,
+    plan_id: str | None = None,
+    *,
+    data_dir: str | Path = "data",
+    policy_dir: str | Path = "policy_documents",
+    benefit_summary_dir: str | Path = "benefit_summaries",
+) -> EvidencePackage:
+    """Build plan and benefit-summary evidence without medication retrieval."""
+    data_path = Path(data_dir)
+    policy_path = Path(policy_dir)
+    benefit_path = Path(benefit_summary_dir)
+    profiles = load_project_csv("member_profiles.csv", data_path)
+    plans = load_project_csv("health_plans.csv", data_path)
+    validate_required_columns(profiles, "member_profiles.csv")
+    validate_required_columns(plans, "health_plans.csv")
+
+    sources = [
+        str((data_path / "member_profiles.csv").resolve()),
+        str((data_path / "health_plans.csv").resolve()),
+    ]
+    missing: list[str] = []
+    conflicts: list[str] = []
+    member_context: MemberContext | None = None
+    plan_context: PlanContext | None = None
+    try:
+        active_plans = lookup_member_active_plans(profiles, member_name)
+        selected_member = _select_member_plan(
+            active_plans,
+            plan_id,
+            missing,
+            conflicts,
+        )
+    except MemberNotFoundError:
+        missing.append(f"Member '{member_name}'")
+        selected_member = None
+    except NoActivePlanError:
+        missing.append(f"Active plan for member '{member_name}'")
+        selected_member = None
+
+    if selected_member is not None:
+        member_context = MemberContext(
+            member_id=str(selected_member["member_id"]),
+            member_name=str(selected_member["member_name"]),
+            plan_id=str(selected_member["plan_id"]),
+            plan_name=str(selected_member["plan_name"]),
+            active_plan=selected_member["active_plan"],
+            age_range=_optional_text(selected_member["age_range"]),
+            diagnoses=_optional_text(selected_member["diagnoses"]),
+            prior_medications=_optional_text(selected_member["prior_medications"]),
+        )
+        plan_context = _build_plan_context(
+            plans,
+            selected_member,
+            missing,
+            conflicts,
+        )
+
+    benefit_evidence = (
+        _load_plan_benefit_summary(
+            plan_context,
+            policy_path,
+            benefit_path,
+            sources,
+            missing,
+            conflicts,
+        )
+        if plan_context is not None
+        else []
+    )
+    return EvidencePackage(
+        medication="Not applicable",
+        member_context=member_context,
+        plan_context=plan_context,
+        benefit_evidence=benefit_evidence,
+        evidence_sources=sources,
+        missing_evidence=missing,
+        evidence_conflicts=conflicts,
+    )
+
+
 def build_evidence_package(
     member_name: str,
     medication_name: str,
