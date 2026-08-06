@@ -110,6 +110,46 @@ def test_session_keeps_a_copy_of_the_original_response() -> None:
 
     assert context.last_response is not None
     assert context.last_response.supporting_evidence == ["data/formulary.csv"]
+    assert context.history[0].response.supporting_evidence == [
+        "data/formulary.csv"
+    ]
+
+
+def test_session_keeps_ordered_timestamped_question_response_turns() -> None:
+    context = SessionContextService()
+    context.remember("Is Ozempic covered?", _response())
+    context.remember("What are the restrictions?", _response())
+
+    assert [turn.question for turn in context.history] == [
+        "Is Ozempic covered?",
+        "What are the restrictions?",
+    ]
+    assert all(turn.created_at.tzinfo is not None for turn in context.history)
+    assert all(turn.response.coverage_status == "Covered" for turn in context.history)
+
+
+def test_simplification_is_added_as_a_new_conversation_turn() -> None:
+    context = SessionContextService()
+    context.remember("Is Ozempic covered?", _response())
+
+    context.simplify_previous_response("Can you explain that more simply?")
+
+    assert len(context.history) == 2
+    assert context.history[-1].question == "Can you explain that more simply?"
+    assert context.history[0].response.plain_language_explanation == (
+        "Covered after documented plan requirements are met"
+    )
+
+
+def test_clear_removes_all_active_session_context() -> None:
+    context = SessionContextService()
+    context.remember("Is Ozempic covered?", _response())
+
+    context.clear()
+
+    assert context.previous_questions == []
+    assert context.history == []
+    assert context.last_response is None
 
 
 def test_empty_questions_are_rejected() -> None:

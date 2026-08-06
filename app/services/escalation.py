@@ -54,6 +54,8 @@ def evaluate_escalation(
     evidence: EvidencePackage,
     confidence: ConfidenceResult,
     signals: EscalationSignals | None = None,
+    *,
+    confidence_applicable: bool = True,
 ) -> EscalationResult | None:
     """Return a prioritized escalation payload, or ``None`` if none apply."""
     request_signals = signals or EscalationSignals()
@@ -121,7 +123,7 @@ def evaluate_escalation(
     add(
         EscalationPriority.LOW_CONFIDENCE,
         "Confidence score is below 80",
-        confidence.score < 80,
+        confidence_applicable and confidence.score < 80,
     )
     add(
         EscalationPriority.PROTOTYPE_LIMITATION,

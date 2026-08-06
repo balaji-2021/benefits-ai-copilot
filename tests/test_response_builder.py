@@ -111,6 +111,24 @@ def test_standard_response_uses_only_formulary_facts_when_reason_is_missing() ->
     )
 
 
+def test_alternatives_response_leads_with_plan_specific_alternatives() -> None:
+    evidence = _evidence()
+    evidence.formulary_evidence.covered_alternatives = "Metformin | Jardiance"
+
+    result = build_coverage_response(
+        evidence,
+        _confidence(100),
+        detected_intent="alternatives",
+    )
+
+    assert result.detected_intent == "alternatives"
+    assert result.plain_language_explanation == (
+        "For plan Plan_Gold, the formulary lists these covered alternatives to "
+        "Ozempic: Metformin | Jardiance. Coverage does not establish whether "
+        "an alternative is medically appropriate."
+    )
+
+
 def test_escalation_response_includes_required_escalation_fields() -> None:
     evidence = EvidencePackage(
         medication="Unknown",

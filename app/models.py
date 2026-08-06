@@ -147,6 +147,7 @@ class EscalationResult(ApplicationModel):
 class CoverageResult(ApplicationModel):
     """Structured coverage response without generation or retrieval behavior."""
 
+    detected_intent: str = "coverage_lookup"
     coverage_status: str | None
     plain_language_explanation: str = Field(min_length=1)
     restrictions: list[str] = Field(default_factory=list)

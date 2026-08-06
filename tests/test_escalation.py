@@ -157,6 +157,26 @@ def test_missing_context_and_evidence_are_detected_from_package() -> None:
     )
 
 
+def test_non_coverage_safety_routing_does_not_add_low_confidence() -> None:
+    evidence = _complete_evidence()
+    result = evaluate_escalation(
+        "Can I take Wegovy instead of Ozempic?",
+        "medical_advice",
+        evidence,
+        _confidence(20),
+        EscalationSignals(medical_advice_request=True),
+        confidence_applicable=False,
+    )
+
+    assert result is not None
+    assert result.reasons == [
+        "Medical advice request is outside the prototype scope"
+    ]
+    assert result.recommended_support_destination is (
+        SupportDestination.HEALTHCARE_PROFESSIONAL
+    )
+
+
 def test_medical_and_dosage_requests_route_to_healthcare_professional() -> None:
     result = evaluate_escalation(
         "How much should I take?",

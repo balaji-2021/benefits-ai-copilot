@@ -33,10 +33,25 @@ def _supporting_evidence(evidence: EvidencePackage) -> list[str]:
     return sources
 
 
-def _standard_explanation(evidence: EvidencePackage) -> str:
+def _standard_explanation(
+    evidence: EvidencePackage,
+    detected_intent: str,
+) -> str:
     formulary = evidence.formulary_evidence
     if formulary is None:
         raise ValueError("A standard response requires exact formulary evidence")
+    if detected_intent == "alternatives":
+        if formulary.covered_alternatives:
+            return (
+                f"For plan {formulary.plan_id}, the formulary lists these "
+                f"covered alternatives to {formulary.medication}: "
+                f"{formulary.covered_alternatives}. Coverage does not establish "
+                "whether an alternative is medically appropriate."
+            )
+        return (
+            f"For plan {formulary.plan_id}, the formulary does not list covered "
+            f"alternatives to {formulary.medication}."
+        )
     if formulary.rule_reason:
         return formulary.rule_reason
     return (
@@ -49,6 +64,8 @@ def build_coverage_response(
     evidence: EvidencePackage,
     confidence: ConfidenceResult,
     escalation: EscalationResult | None = None,
+    *,
+    detected_intent: str = "coverage_lookup",
 ) -> CoverageResult:
     """Create a response using only supplied deterministic results."""
     formulary = evidence.formulary_evidence
@@ -66,10 +83,11 @@ def build_coverage_response(
             raise ValueError(
                 "A below-threshold confidence result requires an escalation payload"
             )
-        explanation = _standard_explanation(evidence)
+        explanation = _standard_explanation(evidence, detected_intent)
         next_steps = ["Review the cited evidence and documented plan requirements."]
 
     return CoverageResult(
+        detected_intent=detected_intent,
         coverage_status=coverage_status,
         plain_language_explanation=explanation,
         restrictions=restrictions,

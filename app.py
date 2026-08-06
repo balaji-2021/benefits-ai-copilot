@@ -8,8 +8,16 @@ from app.retrieval.csv_loader import load_project_csv
 from app.retrieval.member_lookup import NoActivePlanError, lookup_member_active_plans
 from app.services.confidence import score_confidence
 from app.services.escalation import evaluate_escalation
-from app.services.evidence_builder import build_evidence_package
+from app.services.evidence_builder import (
+    build_evidence_package,
+    build_plan_benefit_evidence_package,
+)
 from app.services.feedback import save_prototype_feedback
+from app.services.question_parser import (
+    AmbiguousMedicationQuestionError,
+    MedicationQuestionNotResolvedError,
+    parse_medication_question,
+)
 from app.services.response_builder import build_coverage_response
 from app.services.session_context import SessionContextService
 from app.validation.data_validation import validate_required_columns
@@ -60,6 +68,11 @@ def _display_result(result: object) -> None:
     member = evidence.member_context
     plan = evidence.plan_context
     formulary = evidence.formulary_evidence
+    tier = formulary.tier if formulary else None
+    prior_authorization = formulary.prior_authorization if formulary else None
+    step_therapy = formulary.step_therapy if formulary else None
+    quantity_limit = formulary.quantity_limit if formulary else None
+    alternatives = formulary.covered_alternatives if formulary else None
 
     st.divider()
     st.header("Coverage result")
@@ -74,6 +87,14 @@ def _display_result(result: object) -> None:
     member_name = member.member_name if member else "Unresolved"
     plan_name = f"{plan.plan_name} ({plan.plan_id})" if plan else "Unresolved"
     st.caption(f"Member: {member_name}  ·  Plan: {plan_name}")
+
+    if result.detected_intent == "alternatives":
+        st.subheader("Covered alternatives")
+        st.write(_available(alternatives))
+        st.caption(
+            "Coverage does not establish whether an alternative is medically "
+            "appropriate. Discuss treatment options with a healthcare professional."
+        )
 
     status_column, confidence_column = st.columns(2)
     with status_column:
@@ -91,12 +112,6 @@ def _display_result(result: object) -> None:
     st.subheader("Explanation")
     st.write(result.plain_language_explanation)
 
-    tier = formulary.tier if formulary else None
-    prior_authorization = formulary.prior_authorization if formulary else None
-    step_therapy = formulary.step_therapy if formulary else None
-    quantity_limit = formulary.quantity_limit if formulary else None
-    alternatives = formulary.covered_alternatives if formulary else None
-
     st.subheader("Restrictions")
     restriction_columns = st.columns(4)
     restriction_columns[0].metric("Tier", _available(tier))
@@ -107,8 +122,9 @@ def _display_result(result: object) -> None:
     restriction_columns[2].metric("Step therapy", _available(step_therapy))
     restriction_columns[3].metric("Quantity limit", _available(quantity_limit))
 
-    st.subheader("Covered alternatives")
-    st.write(_available(alternatives))
+    if result.detected_intent != "alternatives":
+        st.subheader("Covered alternatives")
+        st.write(_available(alternatives))
 
     with st.expander("Supporting evidence and confidence details"):
         if result.supporting_evidence:
@@ -217,47 +233,99 @@ elif len(plan_options) == 1:
 else:
     st.warning("The selected member has no active plan.")
 
-medication_name = st.text_input("Medication")
+with st.form("coverage_question", clear_on_submit=True):
+    user_question = st.text_input(
+        "Ask a coverage question",
+        placeholder="For example: Is Ozempic covered?",
+    )
+    ask_submitted = st.form_submit_button("Ask", type="primary")
 
-if st.button("Ask", type="primary"):
-    if not medication_name.strip():
-        st.warning("Enter a medication name.")
+if ask_submitted:
+    if not user_question.strip():
+        st.warning("Enter a question containing a medication name.")
     else:
         try:
-            evidence = build_evidence_package(
-                selected_member,
-                medication_name,
-                selected_plan_id,
-                data_dir=DATA_DIR,
-                policy_dir=POLICY_DIR,
-                benefit_summary_dir=BENEFIT_SUMMARY_DIR,
+            context_medication = (
+                coverage_session.last_response.evidence_package.medication
+                if coverage_session.last_response is not None
+                else None
             )
+            parsed_question = parse_medication_question(
+                user_question,
+                context_medication=context_medication,
+            )
+            if parsed_question.medication is None:
+                evidence = build_plan_benefit_evidence_package(
+                    selected_member,
+                    selected_plan_id,
+                    data_dir=DATA_DIR,
+                    policy_dir=POLICY_DIR,
+                    benefit_summary_dir=BENEFIT_SUMMARY_DIR,
+                ).model_copy(
+                    update={"medication": ", ".join(parsed_question.medications)}
+                )
+            else:
+                evidence = build_evidence_package(
+                    selected_member,
+                    parsed_question.medication,
+                    selected_plan_id,
+                    data_dir=DATA_DIR,
+                    policy_dir=POLICY_DIR,
+                    benefit_summary_dir=BENEFIT_SUMMARY_DIR,
+                )
             confidence = score_confidence(evidence)
             escalation = evaluate_escalation(
-                member_question=f"Is {medication_name} covered?",
-                detected_intent="coverage_lookup",
+                member_question=parsed_question.question,
+                detected_intent=parsed_question.detected_intent,
                 evidence=evidence,
                 confidence=confidence,
+                signals=parsed_question.escalation_signals,
+                confidence_applicable=(
+                    parsed_question.detected_intent != "medical_advice"
+                ),
             )
-            response = build_coverage_response(evidence, confidence, escalation)
+            response = build_coverage_response(
+                evidence,
+                confidence,
+                escalation,
+                detected_intent=parsed_question.detected_intent,
+            )
             coverage_session.remember(
-                f"Is {medication_name} covered?",
+                parsed_question.question,
                 response,
             )
+        except (
+            MedicationQuestionNotResolvedError,
+            AmbiguousMedicationQuestionError,
+        ) as exc:
+            st.warning(str(exc))
         except Exception:
             st.error(
                 "The request could not be completed. Check the selected member, "
-                "plan, medication, and project data."
+                "plan, question, and project data."
             )
 
-if coverage_session.last_response is not None:
-    if st.button("Explain more simply"):
+if coverage_session.history:
+    action_columns = st.columns(2)
+    if action_columns[0].button("Explain latest answer more simply"):
         try:
             coverage_session.simplify_previous_response(
                 "Can you explain that more simply?"
             )
         except Exception:
             st.error("The previous response could not be simplified.")
-    _display_result(coverage_session.last_response)
-    current_question = coverage_session.previous_questions[-1]
-    _display_feedback_form(current_question, coverage_session.last_response)
+    if action_columns[1].button("Clear conversation"):
+        coverage_session.clear()
+        st.rerun()
+
+    st.subheader("Conversation")
+    st.caption("Most recent question first")
+    for turn in reversed(coverage_session.history):
+        with st.chat_message("user"):
+            st.write(turn.question)
+            st.caption(turn.created_at.strftime("%Y-%m-%d %H:%M UTC"))
+        with st.chat_message("assistant"):
+            _display_result(turn.response)
+
+    latest_turn = coverage_session.history[-1]
+    _display_feedback_form(latest_turn.question, latest_turn.response)
