@@ -32,20 +32,24 @@ This document complements:
 
 # High-Level Architecture
 
-The prototype consists of a **single orchestrating AI assistant** that coordinates retrieval, reasoning, confidence evaluation, and response generation.
+The prototype consists of a **single orchestrator** that coordinates specialized,
+bounded agent responsibilities. The agents share an evidence package and cannot
+override deterministic coverage, confidence, or escalation rules.
 
 ```text
 User
    │
    ▼
-AI Benefits & Coverage Advisor
+AI Benefits & Coverage Orchestrator
    │
-   ├── Member Profile Lookup
-   ├── Health Plan Lookup
-   ├── Formulary Lookup
-   ├── Benefit Summary Retrieval
-   ├── Policy Retrieval
-   ├── Medication Knowledge Lookup
+   ├── Question Interpretation Agent
+   ├── Member and Plan Agent
+   ├── Formulary Agent
+   ├── Policy RAG Agent
+   ├── Medication Education Agent
+   ├── Confidence Agent
+   ├── Safety and Escalation Agent
+   └── Response Composition Agent
    │
    ▼
 Evidence Package
@@ -67,7 +71,11 @@ Confidence Evaluation
           Escalation
 ```
 
-The AI operates as a single decision-making system rather than multiple autonomous agents.
+The orchestrator controls execution order and records an auditable trace. Retrieval
+agents use approved local tools. The response-composition agent may use OpenAI or
+Claude with a session-only user credential, but it may only explain the locked
+deterministic result. If no credential is supplied, the provider fails, or output
+validation fails, the workflow uses the deterministic response.
 
 ---
 

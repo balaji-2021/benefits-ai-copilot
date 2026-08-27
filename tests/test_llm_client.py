@@ -81,6 +81,16 @@ def test_client_reads_application_settings_by_default(
     assert responses.calls[0]["model"] == "test-model"
 
 
+def test_client_is_disabled_cleanly_without_api_key() -> None:
+    settings = Settings(OPENAI_MODEL="test-model")
+
+    with pytest.raises(
+        OpenAIClientConfigurationError,
+        match="no API key is configured",
+    ):
+        OpenAIClient(settings, sdk_client=object())
+
+
 def test_timeout_error_does_not_expose_prompt_or_secret() -> None:
     responses = FakeResponses(error=FakeTimeout("member data and secret key"))
     client = OpenAIClient(

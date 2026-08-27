@@ -65,6 +65,13 @@ class OpenAIClient:
             )
 
         self._settings = settings or get_settings()
+        if (
+            self._settings.openai_api_key is None
+            or not self._settings.openai_api_key.get_secret_value().strip()
+        ):
+            raise OpenAIClientConfigurationError(
+                "OpenAI integration is disabled because no API key is configured."
+            )
         self._timeout_seconds = timeout_seconds
         self._client = sdk_client or client_factory(
             self._settings,

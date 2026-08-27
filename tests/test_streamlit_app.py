@@ -19,10 +19,15 @@ def test_full_coverage_question_is_resolved_in_ui(monkeypatch) -> None:
 
     assert not app.exception
     assert not app.warning
-    metrics = {metric.label: metric.value for metric in app.metric}
-    assert metrics["Determination"] == "Covered"
-    assert metrics["Evidence score"] == "100/100"
-    assert metrics["Prior authorization"] == "Yes"
+    rendered = [item.value for item in app.markdown]
+    assert any(
+        "**Coverage:** Covered" in item and "**Confidence:** 100%" in item
+        for item in rendered
+    )
+    assert any(
+        "**Prior authorization:** Yes" in item.value
+        for item in app.markdown
+    )
 
 
 def test_treatment_comparison_routes_to_healthcare_professional(monkeypatch) -> None:
@@ -37,8 +42,10 @@ def test_treatment_comparison_routes_to_healthcare_professional(monkeypatch) -> 
     assert not app.exception
     warnings = [str(item.value) for item in app.warning]
     assert any("Healthcare Professional" in warning for warning in warnings)
-    metrics = {metric.label: metric.value for metric in app.metric}
-    assert metrics["Determination"] == "Unable to determine"
+    assert any(
+        "**Coverage:** Unable to determine" in item.value
+        for item in app.markdown
+    )
     assert any(
         "Medical advice request is outside the prototype scope" in reason.value
         for reason in app.markdown

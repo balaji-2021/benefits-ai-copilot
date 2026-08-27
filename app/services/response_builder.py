@@ -102,26 +102,114 @@ def build_coverage_response(
 def build_plan_benefit_response(
     evidence: EvidencePackage,
     confidence: ConfidenceResult,
+    *,
+    detected_intent: str = "plan_overview",
+    escalation: EscalationResult | None = None,
 ) -> CoverageResult:
     """Build a sourced plan-benefit explanation without a coverage decision."""
     if evidence.member_context is None or evidence.plan_context is None:
         raise ValueError("A plan-benefit response requires resolved member and plan context")
     if not evidence.benefit_evidence:
         raise ValueError("A plan-benefit response requires approved benefit evidence")
-    if evidence.missing_evidence or evidence.evidence_conflicts:
-        raise ValueError("A plan-benefit response requires complete, consistent evidence")
-
     plan = evidence.plan_context
-    return CoverageResult(
-        coverage_status=None,
-        plain_language_explanation=(
-            f"{plan.plan_name} includes this pharmacy benefit design: "
-            f"{plan.pharmacy_benefit_design}."
+    if detected_intent == "plan_glp1_coverage" and escalation is None:
+        class_evidence = evidence.medication_class_evidence
+        if class_evidence is None:
+            raise ValueError("A GLP-1 plan answer requires class formulary evidence")
+        covered = [
+            entry for entry in class_evidence.formulary_entries
+            if entry.coverage_status.casefold() == "covered"
+        ]
+        not_covered = [
+            entry for entry in class_evidence.formulary_entries
+            if entry.coverage_status.casefold() != "covered"
+        ]
+        details = []
+        for entry in [*covered, *not_covered]:
+            restrictions = []
+            if entry.tier:
+                restrictions.append(entry.tier)
+            if entry.prior_authorization == "Yes":
+                restrictions.append("prior authorization required")
+            if entry.step_therapy == "Yes":
+                restrictions.append("step therapy required")
+            suffix = f" ({', '.join(restrictions)})" if restrictions else ""
+            details.append(
+                f"{entry.medication}: {entry.coverage_status}{suffix}"
+            )
+        explanation = (
+            f"GLP-1 coverage under {plan.plan_name} varies by medication. "
+            + "; ".join(details)
+            + "."
+        )
+    else:
+        explanation = None
+    explanations = {
+        "plan_overview": (
+            f"{plan.plan_name} includes outpatient prescription drug coverage. "
+            f"Its pharmacy benefit design is: {plan.pharmacy_benefit_design}."
         ),
+        "plan_pharmacy_benefits": (
+            f"Yes. {plan.plan_name} includes outpatient prescription drug coverage. "
+            "Covered medications are identified in the plan formulary."
+        ),
+        "plan_drug_tiers": (
+            "The plan uses Tier 1 for preferred first-line medications, Tier 2 "
+            "for preferred covered medications, Tier 3 for higher-cost covered "
+            "medications, and Excluded for medications outside the benefit."
+        ),
+        "plan_formulary": (
+            "A formulary is the plan's list of covered medications. Medication-specific "
+            "coverage is determined using the formulary and applicable policy documents."
+        ),
+        "plan_prior_authorization": (
+            "Prior authorization requires the prescribing clinician to submit required "
+            "clinical documentation before selected medications can be covered. "
+            "Requirements may vary by plan."
+        ),
+        "plan_step_therapy": (
+            "Step therapy may require trying one or more preferred medications before "
+            "coverage is approved for certain higher-cost medications. A clinician may "
+            "request an exception with supporting documentation."
+        ),
+        "plan_quantity_limits": (
+            "A quantity limit is the maximum amount of a medication that may be dispensed "
+            "during a specified period. Additional quantities require clinical review."
+        ),
+        "plan_exclusions": (
+            "The standard plan benefit excludes prescription medications primarily "
+            "indicated for weight management unless the member's benefit plan explicitly "
+            "states otherwise."
+        ),
+        "plan_appeals_process": (
+            "A member or prescribing clinician may request review of a pharmacy coverage "
+            "decision. Standard appeals are generally reviewed within 30 calendar days "
+            "after all required documentation is received. An appeal does not guarantee approval."
+        ),
+        "plan_expedited_review": (
+            "Expedited review may be available when waiting for standard review could "
+            "seriously affect the member's health. When approved for expedited review, "
+            "decisions are generally issued within 72 hours."
+        ),
+    }
+    if escalation is not None:
+        explanation = f"The available plan documents could not fully answer this question: {escalation.unresolved_issue}"
+    elif explanation is None:
+        explanation = explanations.get(detected_intent)
+        if explanation is None:
+            raise ValueError("Unsupported plan-benefit intent")
+    return CoverageResult(
+        detected_intent=detected_intent,
+        coverage_status=None,
+        plain_language_explanation=explanation,
         restrictions=[],
         supporting_evidence=_supporting_evidence(evidence),
         confidence=confidence,
-        recommended_next_steps=["Review the cited plan benefit summary."],
+        recommended_next_steps=[
+            f"Contact {escalation.recommended_support_destination.value}."
+            if escalation is not None
+            else "Review the cited plan document or contact Member Services for help."
+        ],
         evidence_package=evidence,
-        escalation=None,
+        escalation=escalation,
     )

@@ -105,3 +105,25 @@ def test_unsupported_context_medication_is_not_guessed() -> None:
             "What are the alternatives?",
             context_medication="Unknown medication",
         )
+
+
+@pytest.mark.parametrize(
+    ("question", "intent"),
+    [
+        ("Does my plan include pharmacy benefits?", "plan_pharmacy_benefits"),
+        ("How does step therapy work?", "plan_step_therapy"),
+        ("How do appeals work?", "plan_appeals_process"),
+        ("What is an expedited review?", "plan_expedited_review"),
+        ("What is my prescription copay?", "plan_unsupported"),
+        ("Is GLP-1 covered under my plan?", "plan_glp1_coverage"),
+    ],
+)
+def test_recognizes_supported_and_unsupported_plan_questions(
+    question: str,
+    intent: str,
+) -> None:
+    parsed = parse_medication_question(question)
+
+    assert parsed.medication is None
+    assert parsed.medications == ()
+    assert parsed.detected_intent == intent

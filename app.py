@@ -4,21 +4,15 @@ from pathlib import Path
 
 import streamlit as st
 
+from app.agents.orchestrator import AgentTrace, run_agentic_workflow
+from app.llm.factory import create_session_client
 from app.retrieval.csv_loader import load_project_csv
 from app.retrieval.member_lookup import NoActivePlanError, lookup_member_active_plans
-from app.services.confidence import score_confidence
-from app.services.escalation import evaluate_escalation
-from app.services.evidence_builder import (
-    build_evidence_package,
-    build_plan_benefit_evidence_package,
-)
 from app.services.feedback import save_prototype_feedback
 from app.services.question_parser import (
     AmbiguousMedicationQuestionError,
     MedicationQuestionNotResolvedError,
-    parse_medication_question,
 )
-from app.services.response_builder import build_coverage_response
 from app.services.session_context import SessionContextService
 from app.validation.data_validation import validate_required_columns
 
@@ -74,109 +68,79 @@ def _display_result(result: object) -> None:
     quantity_limit = formulary.quantity_limit if formulary else None
     alternatives = formulary.covered_alternatives if formulary else None
 
-    st.divider()
-    st.header("Coverage result")
-
     if result.escalation is not None:
         destination = result.escalation.recommended_support_destination.value
         st.warning(
-            "Human support is recommended because this request could not be "
-            f"fully resolved. Contact: **{destination}**."
+            f"This needs human review. Contact **{destination}**."
         )
 
     member_name = member.member_name if member else "Unresolved"
-    plan_name = f"{plan.plan_name} ({plan.plan_id})" if plan else "Unresolved"
-    st.caption(f"Member: {member_name}  ·  Plan: {plan_name}")
+    plan_name = plan.plan_name if plan else "Unresolved"
+    st.caption(f"{member_name} · {plan_name}")
 
-    if result.detected_intent == "alternatives":
-        st.subheader("Covered alternatives")
-        st.write(_available(alternatives))
-        st.caption(
-            "Coverage does not establish whether an alternative is medically "
-            "appropriate. Discuss treatment options with a healthcare professional."
+    is_plan_answer = result.detected_intent.startswith("plan_")
+    if is_plan_answer:
+        st.markdown(f"**Plan answer** &nbsp;&nbsp;·&nbsp;&nbsp; **Confidence:** {result.confidence.score}%")
+    else:
+        coverage_status = result.coverage_status or "Unable to determine"
+        st.markdown(
+            f"**Coverage:** {coverage_status} &nbsp;&nbsp;·&nbsp;&nbsp; "
+            f"**Confidence:** {result.confidence.score}%"
         )
 
-    status_column, confidence_column = st.columns(2)
-    with status_column:
-        st.subheader("Coverage status")
-        st.metric(
-            "Determination",
-            result.coverage_status or "Unable to determine",
-        )
-    with confidence_column:
-        st.subheader("Confidence")
-        st.metric("Evidence score", f"{result.confidence.score}/100")
-        st.progress(result.confidence.score)
-        st.caption(_confidence_label(result.confidence.meets_threshold))
-
-    st.subheader("Explanation")
     st.write(result.plain_language_explanation)
 
-    st.subheader("Restrictions")
-    restriction_columns = st.columns(4)
-    restriction_columns[0].metric("Tier", _available(tier))
-    restriction_columns[1].metric(
-        "Prior authorization",
-        _available(prior_authorization),
-    )
-    restriction_columns[2].metric("Step therapy", _available(step_therapy))
-    restriction_columns[3].metric("Quantity limit", _available(quantity_limit))
+    if not is_plan_answer:
+        restrictions = [
+            ("Tier", tier),
+            ("Prior authorization", prior_authorization),
+            ("Step therapy", step_therapy),
+            ("Quantity limit", quantity_limit),
+        ]
+        for label, value in restrictions:
+            st.markdown(f"**{label}:** {_available(value)}")
 
-    if result.detected_intent != "alternatives":
-        st.subheader("Covered alternatives")
-        st.write(_available(alternatives))
+    if alternatives and alternatives.casefold() != "none":
+        st.markdown(f"**Covered alternatives:** {alternatives}")
+        if result.detected_intent in {"alternatives", "medical_advice"}:
+            st.caption(
+                "Ask a healthcare professional whether an alternative is appropriate."
+            )
 
-    with st.expander("Supporting evidence and confidence details"):
+    if result.recommended_next_steps:
+        st.markdown("**Next step:** " + result.recommended_next_steps[0])
+
+    with st.expander("Evidence and details"):
         if result.supporting_evidence:
             for source in result.supporting_evidence:
                 st.write(f"- {source}")
         else:
             st.write("No supporting evidence was retrieved.")
-        if result.confidence.awarded_components:
-            st.write("**Confidence components awarded**")
-            for component in result.confidence.awarded_components:
-                st.write(f"- {component}")
-        if result.confidence.missing_components:
-            st.write("**Confidence components missing**")
-            for component in result.confidence.missing_components:
-                st.write(f"- {component}")
-
-    st.subheader("Next steps")
-    for step in result.recommended_next_steps:
-        st.write(f"- {step}")
-
-    if result.escalation is not None:
-        with st.expander("Escalation details", expanded=True):
+        st.caption(_confidence_label(result.confidence.meets_threshold))
+        if len(result.recommended_next_steps) > 1:
+            st.write("**Additional next steps**")
+            for step in result.recommended_next_steps[1:]:
+                st.write(f"- {step}")
+        if result.escalation is not None:
             st.write(f"**Unresolved issue:** {result.escalation.unresolved_issue}")
-            st.write("**Reasons for escalation**")
-            for reason in result.escalation.reasons:
-                st.write(f"- {reason}")
-            st.write(
-                "**Recommended support destination:** "
-                f"{result.escalation.recommended_support_destination.value}"
-            )
 
 
 def _display_feedback_form(question: str, result: object) -> None:
-    st.divider()
-    st.subheader("Prototype feedback")
-    st.caption(
-        "Help evaluate this prototype. Do not include names, health details, "
-        "passwords, API keys, or other sensitive information in your comment."
-    )
-    with st.form("prototype_feedback", clear_on_submit=True):
-        satisfaction = st.select_slider(
-            "How satisfied are you with this result?",
-            options=[1, 2, 3, 4, 5],
-            value=3,
-            format_func=lambda score: f"{score} / 5",
-        )
-        comment = st.text_area(
-            "Optional comment",
-            placeholder="Share feedback about clarity or usefulness.",
-            max_chars=1000,
-        )
-        submitted = st.form_submit_button("Submit prototype feedback")
+    with st.expander("Share prototype feedback"):
+        st.caption("Do not include health details, passwords, or API keys.")
+        with st.form("prototype_feedback", clear_on_submit=True):
+            satisfaction = st.select_slider(
+                "Satisfaction",
+                options=[1, 2, 3, 4, 5],
+                value=3,
+                format_func=lambda score: f"{score} / 5",
+            )
+            comment = st.text_area(
+                "Optional comment",
+                placeholder="What could be clearer?",
+                max_chars=1000,
+            )
+            submitted = st.form_submit_button("Submit feedback")
     if submitted:
         try:
             save_prototype_feedback(
@@ -193,16 +157,69 @@ def _display_feedback_form(question: str, result: object) -> None:
             st.error("Prototype feedback could not be saved locally.")
 
 
+def _display_agent_trace(traces: list[AgentTrace], used_llm: bool) -> None:
+    with st.expander("Specialized agent workflow"):
+        mode = "LLM-grounded composition" if used_llm else "deterministic fallback"
+        st.caption(f"Response mode: {mode}")
+        for trace in traces:
+            status = "Completed" if trace.status == "completed" else "Fallback"
+            st.write(f"**{trace.role} — {status}**")
+            st.caption(trace.responsibility)
+            if trace.evidence_sources:
+                st.caption("Sources: " + ", ".join(trace.evidence_sources))
+
+
 st.title("Benefits & Coverage Advisor")
-st.write(
-    "Review deterministic, plan-specific medication coverage information and "
-    "the approved evidence used to support it."
+st.caption(
+    "Plan-specific medication coverage from synthetic prototype data. "
+    "Not medical, legal, or coverage-decision advice."
 )
-st.info(
-    "Prototype disclaimer: This demo uses synthetic project data and approved "
-    "sample documents. It does not access live health-plan systems, make "
-    "coverage decisions, or provide medical or legal advice."
-)
+
+with st.sidebar:
+    st.header("Session settings")
+    provider_label = st.selectbox(
+        "Response provider",
+        ["Deterministic only", "OpenAI", "Claude"],
+        help="The provider may compose wording but cannot change coverage rules.",
+    )
+    provider = {
+        "OpenAI": "openai",
+        "Claude": "claude",
+    }.get(provider_label)
+    if st.session_state.get("session_key_provider") != provider:
+        st.session_state.pop("session_api_key", None)
+        st.session_state.session_key_provider = provider
+    default_model = (
+        "gpt-5.6-terra" if provider == "openai" else "claude-sonnet-4-20250514"
+    )
+    session_model = ""
+    if provider is not None:
+        session_model = st.text_input(
+            "Model",
+            value=default_model,
+            key=f"session_model_{provider}",
+        )
+        st.text_input(
+            f"{provider_label} API key",
+            type="password",
+            key="session_api_key",
+            autocomplete="off",
+            help=(
+                "Held in memory for this browser session only. It is not written "
+                "to project files, feedback, or logs."
+            ),
+        )
+    if st.session_state.get("session_api_key"):
+        if provider is not None:
+            st.success("A session-only API key is available.")
+        else:
+            st.warning("A session key is still in memory but is not being used.")
+        if st.button("Clear API key"):
+            del st.session_state["session_api_key"]
+            st.rerun()
+    else:
+        st.caption("No API key is required for deterministic coverage answers.")
+    st.caption("The key is sent only to the selected provider for this session.")
 
 if "coverage_session" not in st.session_state:
     st.session_state.coverage_session = SessionContextService()
@@ -250,50 +267,30 @@ if ask_submitted:
                 if coverage_session.last_response is not None
                 else None
             )
-            parsed_question = parse_medication_question(
+            session_client = None
+            session_key = st.session_state.get("session_api_key", "")
+            if provider is not None and session_key:
+                session_client = create_session_client(
+                    provider,
+                    session_key,
+                    session_model,
+                )
+            workflow = run_agentic_workflow(
+                selected_member,
                 user_question,
+                selected_plan_id,
                 context_medication=context_medication,
-            )
-            if parsed_question.medication is None:
-                evidence = build_plan_benefit_evidence_package(
-                    selected_member,
-                    selected_plan_id,
-                    data_dir=DATA_DIR,
-                    policy_dir=POLICY_DIR,
-                    benefit_summary_dir=BENEFIT_SUMMARY_DIR,
-                ).model_copy(
-                    update={"medication": ", ".join(parsed_question.medications)}
-                )
-            else:
-                evidence = build_evidence_package(
-                    selected_member,
-                    parsed_question.medication,
-                    selected_plan_id,
-                    data_dir=DATA_DIR,
-                    policy_dir=POLICY_DIR,
-                    benefit_summary_dir=BENEFIT_SUMMARY_DIR,
-                )
-            confidence = score_confidence(evidence)
-            escalation = evaluate_escalation(
-                member_question=parsed_question.question,
-                detected_intent=parsed_question.detected_intent,
-                evidence=evidence,
-                confidence=confidence,
-                signals=parsed_question.escalation_signals,
-                confidence_applicable=(
-                    parsed_question.detected_intent != "medical_advice"
-                ),
-            )
-            response = build_coverage_response(
-                evidence,
-                confidence,
-                escalation,
-                detected_intent=parsed_question.detected_intent,
+                client=session_client,
+                data_dir=DATA_DIR,
+                policy_dir=POLICY_DIR,
+                benefit_summary_dir=BENEFIT_SUMMARY_DIR,
             )
             coverage_session.remember(
-                parsed_question.question,
-                response,
+                workflow.parsed_question.question,
+                workflow.response,
             )
+            st.session_state.latest_agent_traces = workflow.traces
+            st.session_state.latest_used_llm = workflow.used_llm
         except (
             MedicationQuestionNotResolvedError,
             AmbiguousMedicationQuestionError,
@@ -318,14 +315,19 @@ if coverage_session.history:
         coverage_session.clear()
         st.rerun()
 
-    st.subheader("Conversation")
-    st.caption("Most recent question first")
+    st.subheader("Your answers")
     for turn in reversed(coverage_session.history):
         with st.chat_message("user"):
             st.write(turn.question)
-            st.caption(turn.created_at.strftime("%Y-%m-%d %H:%M UTC"))
         with st.chat_message("assistant"):
             _display_result(turn.response)
 
     latest_turn = coverage_session.history[-1]
     _display_feedback_form(latest_turn.question, latest_turn.response)
+
+    if st.session_state.get("latest_agent_traces"):
+        with st.sidebar:
+            _display_agent_trace(
+                st.session_state.latest_agent_traces,
+                st.session_state.get("latest_used_llm", False),
+            )

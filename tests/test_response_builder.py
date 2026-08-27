@@ -203,7 +203,8 @@ def test_plan_benefit_response_uses_plan_and_approved_summary_only() -> None:
     assert result.coverage_status is None
     assert result.escalation is None
     assert result.plain_language_explanation == (
-        "Gold Plan includes this pharmacy benefit design: Integrated."
+        "Gold Plan includes outpatient prescription drug coverage. "
+        "Its pharmacy benefit design is: Integrated."
     )
     assert result.supporting_evidence == [
         "data/health_plans.csv",

@@ -120,10 +120,14 @@ def build_llm_coverage_response(
     escalation: EscalationResult | None,
     client: OpenAIClient,
     *,
+    detected_intent: str = "coverage_lookup",
+    deterministic_response: CoverageResult | None = None,
     prompt_path: str | Path = DEFAULT_PROMPT_PATH,
 ) -> LLMCompositionResult:
     """Compose an explanation or return the authoritative deterministic result."""
-    deterministic = build_coverage_response(evidence, confidence, escalation)
+    deterministic = deterministic_response or build_coverage_response(
+        evidence, confidence, escalation, detected_intent=detected_intent
+    )
     try:
         template = Path(prompt_path).read_text(encoding="utf-8")
         prompt = _render_prompt(

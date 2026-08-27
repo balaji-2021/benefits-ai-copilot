@@ -73,6 +73,14 @@ class MedicationEvidence(ApplicationModel):
     common_side_effects: str | None = None
 
 
+class MedicationClassEvidence(ApplicationModel):
+    """Explicitly configured medication-class entries for one selected plan."""
+
+    medication_class: str = Field(min_length=1)
+    plan_id: str = Field(min_length=1)
+    formulary_entries: list[FormularyEvidence] = Field(min_length=1)
+
+
 class EvidencePackage(ApplicationModel):
     """All approved evidence available for one medication request."""
 
@@ -83,6 +91,7 @@ class EvidencePackage(ApplicationModel):
     policy_evidence: list[PolicyEvidence] = Field(default_factory=list)
     benefit_evidence: list[PolicyEvidence] = Field(default_factory=list)
     medication_evidence: MedicationEvidence | None = None
+    medication_class_evidence: MedicationClassEvidence | None = None
     evidence_sources: list[str] = Field(default_factory=list)
     evidence_conflicts: list[str] = Field(default_factory=list)
     missing_evidence: list[str] = Field(default_factory=list)

@@ -35,6 +35,7 @@ from app.retrieval.member_lookup import (
     NoActivePlanError,
     lookup_member_active_plans,
 )
+from app.retrieval.medication_class_lookup import lookup_medication_class_coverage
 from app.validation.data_validation import validate_required_columns
 
 
@@ -269,6 +270,50 @@ def build_plan_benefit_evidence_package(
         evidence_sources=sources,
         missing_evidence=missing,
         evidence_conflicts=conflicts,
+    )
+
+
+def build_medication_class_evidence_package(
+    member_name: str,
+    medication_class: str,
+    plan_id: str | None = None,
+    *,
+    data_dir: str | Path = "data",
+    policy_dir: str | Path = "policy_documents",
+    benefit_summary_dir: str | Path = "benefit_summaries",
+) -> EvidencePackage:
+    """Build selected-plan evidence for an explicitly configured medication class."""
+    evidence = build_plan_benefit_evidence_package(
+        member_name,
+        plan_id,
+        data_dir=data_dir,
+        policy_dir=policy_dir,
+        benefit_summary_dir=benefit_summary_dir,
+    )
+    if evidence.plan_context is None:
+        return evidence.model_copy(update={"medication": medication_class})
+    try:
+        class_evidence = lookup_medication_class_coverage(
+            medication_class,
+            evidence.plan_context.plan_id,
+            data_dir=data_dir,
+        )
+    except (LookupError, ValueError) as exc:
+        return evidence.model_copy(
+            update={
+                "medication": medication_class,
+                "missing_evidence": [*evidence.missing_evidence, str(exc)],
+            }
+        )
+    source = str((Path(data_dir) / "formulary.csv").resolve())
+    return evidence.model_copy(
+        update={
+            "medication": medication_class,
+            "medication_class_evidence": class_evidence,
+            "evidence_sources": list(
+                dict.fromkeys([*evidence.evidence_sources, source])
+            ),
+        }
     )
 
 

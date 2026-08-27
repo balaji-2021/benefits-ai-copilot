@@ -88,6 +88,38 @@ def _classify_intent(question: str) -> str:
     return "coverage_lookup"
 
 
+def _classify_plan_intent(question: str) -> str | None:
+    """Recognize only plan topics explicitly supported by approved documents."""
+    text = _searchable_text(question)
+    if "glp 1" in text and any(
+        term in text for term in ("cover", "coverage", "under my plan", "formulary")
+    ):
+        return "plan_glp1_coverage"
+    if "expedited" in text and any(term in text for term in ("review", "appeal")):
+        return "plan_expedited_review"
+    if any(term in text for term in ("how do appeals", "appeal process", "file an appeal")):
+        return "plan_appeals_process"
+    if "prior authorization" in text or "prior auth" in text:
+        return "plan_prior_authorization"
+    if "step therapy" in text:
+        return "plan_step_therapy"
+    if "quantity limit" in text:
+        return "plan_quantity_limits"
+    if any(term in text for term in ("drug tier", "medication tier", "prescription tier")):
+        return "plan_drug_tiers"
+    if "formulary" in text:
+        return "plan_formulary"
+    if any(term in text for term in ("weight management", "coverage exclusion", "excluded medication")):
+        return "plan_exclusions"
+    if any(term in text for term in ("pharmacy benefit", "prescription benefit", "drug benefit")):
+        return "plan_pharmacy_benefits"
+    if any(term in text for term in ("what does my plan cover", "tell me about my plan", "plan overview")):
+        return "plan_overview"
+    if any(term in text for term in ("deductible", "copay", "coinsurance", "out of pocket")):
+        return "plan_unsupported"
+    return None
+
+
 def _escalation_signals(intent: str) -> EscalationSignals:
     return EscalationSignals(
         medical_advice_request=intent == "medical_advice",
@@ -114,6 +146,15 @@ def parse_medication_question(
         )
 
     medications = _medications_in_question(question)
+    plan_intent = _classify_plan_intent(question) if not medications else None
+    if plan_intent is not None:
+        return ParsedMedicationQuestion(
+            question=question.strip(),
+            medication=None,
+            medications=(),
+            detected_intent=plan_intent,
+            escalation_signals=EscalationSignals(),
+        )
     if not medications and context_medication is not None:
         normalized_context = normalize_medication_name(context_medication)
         if normalized_context is not None:

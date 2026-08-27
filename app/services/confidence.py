@@ -52,3 +52,44 @@ def score_confidence(evidence: EvidencePackage) -> ConfidenceResult:
         missing_components=missing,
         decision="respond" if meets_threshold else "escalate",
     )
+
+
+def score_plan_benefit_confidence(evidence: EvidencePackage) -> ConfidenceResult:
+    """Score plan answers using resolved context and approved plan documents."""
+    relevant_document = bool(evidence.benefit_evidence or evidence.policy_evidence)
+    resolved = evidence.member_context is not None and evidence.plan_context is not None
+    no_conflicts = not evidence.evidence_conflicts
+    complete = not evidence.missing_evidence
+    score = sum((40 if relevant_document else 0, 30 if complete else 0,
+                 20 if no_conflicts else 0, 10 if resolved else 0))
+    awarded = [
+        label
+        for label, present in (
+            ("Relevant approved plan document retrieved", relevant_document),
+            ("Required plan evidence complete", complete),
+            ("No evidence conflicts", no_conflicts),
+            ("Member and plan resolved", resolved),
+        )
+        if present
+    ]
+    missing = [
+        label
+        for label, present in (
+            ("Relevant approved plan document retrieved", relevant_document),
+            ("Required plan evidence complete", complete),
+            ("No evidence conflicts", no_conflicts),
+            ("Member and plan resolved", resolved),
+        )
+        if not present
+    ]
+    return ConfidenceResult(
+        exact_formulary_match_points=40 if relevant_document else 0,
+        supporting_policy_points=30 if complete else 0,
+        no_evidence_conflicts_points=20 if no_conflicts else 0,
+        member_plan_resolved_points=10 if resolved else 0,
+        score=score,
+        meets_threshold=score >= RESPONSE_THRESHOLD,
+        awarded_components=awarded,
+        missing_components=missing,
+        decision="respond" if score >= RESPONSE_THRESHOLD else "escalate",
+    )

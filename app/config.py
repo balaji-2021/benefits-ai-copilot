@@ -21,8 +21,17 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    openai_api_key: SecretStr = Field(validation_alias="OPENAI_API_KEY")
-    openai_model: str = Field(validation_alias="OPENAI_MODEL")
+    # The deterministic prototype does not require or retain API credentials.
+    # A key is optional here and is only validated if the separate LLM client is
+    # explicitly constructed.
+    openai_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias="OPENAI_API_KEY",
+    )
+    openai_model: str = Field(
+        default="gpt-5.6-terra",
+        validation_alias="OPENAI_MODEL",
+    )
     confidence_threshold: int = Field(
         default=80,
         ge=0,
@@ -38,13 +47,6 @@ class Settings(BaseSettings):
         default=Path("benefit_summaries"),
         validation_alias="BENEFIT_SUMMARY_DIR",
     )
-
-    @field_validator("openai_api_key")
-    @classmethod
-    def validate_api_key(cls, value: SecretStr) -> SecretStr:
-        if not value.get_secret_value().strip():
-            raise ValueError("OPENAI_API_KEY must not be empty")
-        return value
 
     @field_validator("openai_model")
     @classmethod
