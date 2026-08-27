@@ -1,0 +1,13 @@
+medication,plan_id,coverage_status,tier,prior_authorization,step_therapy,quantity_limit,covered_alternatives,rule_reason,supporting_policy
+Ozempic,Plan_Gold,Covered,Tier 2,Yes,Yes,4 pens per 28 days,Metformin |Jardiance |Farxiga | Victoza,"""Covered for members with Type 2 Diabetes who satisfy prior authorization and step therapy requirements.""",SHP-PA-001 | GLP-1 Prior Authorization Policy
+Wegovy,Plan_Gold,Not Covered,Excluded,No,No,None,Metformin | Jardiance | Farxiga,"""Excluded under the Lifestyle and Weight Management benefit design.""",SHP-WM-003 | Weight Management Medication Policy
+Metformin,Plan_Gold,Covered,Tier 1,No,No,None,None,"""Preferred first-line therapy for Type 2 Diabetes.""",SHP-FORM-001 | Formulary Coverage Guide
+Jardiance,Plan_Gold,Covered,Tier 2,No,No,None,Metformin,"""Preferred SGLT2 inhibitor for eligible members with Type 2 Diabetes.""",SHP-FORM-001 | Formulary Coverage Guide
+Farxiga,Plan_Gold,Covered,Tier 2,No,No,None,Metformin,"""Preferred SGLT2 inhibitor for eligible members with Type 2 Diabetes.""",SHP-FORM-001 | Formulary Coverage Guide
+Victoza,Plan_Gold,Covered,Tier 2,Yes,No,None,Metformin,"""Covered when prior authorization criteria are met.""",SHP-PA-001 | GLP-1 Prior Authorization Policy
+Ozempic,Plan_Silver,Covered,Tier 3,Yes,Yes,4 pens per 28 days,Metformin | Jardiance,Covered after failure of preferred therapies,SHP-PA-001 | GLP-1 Prior Authorization Policy
+Wegovy,Plan_Silver,Not Covered,Excluded,No,No,None,Metformin | Jardiance,Weight management medications are excluded,SHP-WM-003 | Weight Management Medication Policy
+Metformin,Plan_Silver,Covered,Tier 1,No,No,None,None,Preferred first-line therapy,SHP-FORM-001 | Formulary Coverage Guide
+Jardiance,Plan_Silver,Covered,Tier 2,No,Yes,None,Metformin,Preferred after Metformin,SHP-ST-004 | Step Therapy Protocol
+Farxiga,Plan_Silver,Covered,Tier 3,No,Yes,None,Metformin,Covered after step therapy,SHP-ST-004 | Step Therapy Protocol
+Victoza,Plan_Silver,Covered,Tier 3 ,Yes,Yes,None,Metformin,Covered after PA and step therapy,SHP-PA-001 | GLP-1 Prior Authorization Policy

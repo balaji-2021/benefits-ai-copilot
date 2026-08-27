@@ -158,6 +158,10 @@ Only information contained within the Evidence Package may be used in responses.
 
 # 7. Confidence Scoring
 
+The confidence score measures the completeness of evidence for a
+**plan-specific medication coverage response**. It does not measure certainty
+that a request is prohibited, out of scope, or must be routed to human support.
+
 | Evidence Component | Score |
 |--------------------|------:|
 | Exact formulary match | +40 |
@@ -174,11 +178,29 @@ Only information contained within the Evidence Package may be used in responses.
 | ≥ 80 | Respond |
 | < 80 | Escalate |
 
+### Confidence Applicability
+
+Coverage confidence is not applicable to medication education, follow-up
+simplification, plan-level benefit explanations, or requests that are handled
+only by a mandatory safety or scope escalation. Those requests are evaluated
+against their required evidence and routing rules instead of being assigned an
+artificial coverage-confidence target.
+
+Evaluation reports may still record the raw coverage-confidence score for
+diagnostic purposes, but they must not treat that score as routing certainty.
+
 ---
 
 # 8. Escalation Rules
 
 Escalate whenever the AI cannot safely, confidently, or appropriately fulfill a request.
+
+### Routing Trigger Detection
+
+Routing trigger detection is recorded separately from coverage confidence. A
+trigger is detected when any documented escalation condition applies. Mandatory
+safety and scope triggers remain authoritative regardless of the coverage
+confidence score.
 
 ## Escalation Conditions
 

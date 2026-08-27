@@ -1,0 +1,6 @@
+-r requirements.txt
+
+# Development and quality dependencies
+pytest>=8.0,<10
+pytest-cov>=6.0,<8
+ruff>=0.11,<1
