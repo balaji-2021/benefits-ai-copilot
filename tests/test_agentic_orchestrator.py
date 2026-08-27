@@ -68,6 +68,21 @@ def test_plan_benefits_agent_answers_from_selected_plan_summary() -> None:
     )
 
 
+def test_plan_pharmacy_coverage_synonym_uses_plan_benefits_workflow() -> None:
+    result = run_agentic_workflow(
+        "Declan Rice",
+        "Does my plan include pharmacy coverage?",
+        "Plan_Gold",
+    )
+
+    assert result.response.detected_intent == "plan_pharmacy_benefits"
+    assert "includes outpatient prescription drug coverage" in (
+        result.response.plain_language_explanation
+    )
+    assert result.response.confidence.score == 100
+    assert result.response.escalation is None
+
+
 def test_plan_process_question_retrieves_cited_policy() -> None:
     result = run_agentic_workflow(
         "Declan Rice",

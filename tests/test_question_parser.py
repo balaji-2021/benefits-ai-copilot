@@ -111,6 +111,7 @@ def test_unsupported_context_medication_is_not_guessed() -> None:
     ("question", "intent"),
     [
         ("Does my plan include pharmacy benefits?", "plan_pharmacy_benefits"),
+        ("Does my plan include pharmacy coverage?", "plan_pharmacy_benefits"),
         ("How does step therapy work?", "plan_step_therapy"),
         ("How do appeals work?", "plan_appeals_process"),
         ("What is an expedited review?", "plan_expedited_review"),

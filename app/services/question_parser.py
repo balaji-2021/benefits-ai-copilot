@@ -112,7 +112,17 @@ def _classify_plan_intent(question: str) -> str | None:
         return "plan_formulary"
     if any(term in text for term in ("weight management", "coverage exclusion", "excluded medication")):
         return "plan_exclusions"
-    if any(term in text for term in ("pharmacy benefit", "prescription benefit", "drug benefit")):
+    if any(
+        term in text
+        for term in (
+            "pharmacy benefit",
+            "pharmacy coverage",
+            "prescription benefit",
+            "prescription coverage",
+            "drug benefit",
+            "drug coverage",
+        )
+    ):
         return "plan_pharmacy_benefits"
     if any(term in text for term in ("what does my plan cover", "tell me about my plan", "plan overview")):
         return "plan_overview"
