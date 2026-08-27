@@ -48,7 +48,8 @@ def _medications_in_question(question: str) -> list[str]:
     )
     for alias, canonical_name in aliases:
         alias_key = _searchable_text(alias)
-        pattern = rf"(?<!\w){re.escape(alias_key).replace(r'\ ', r'\s+')}(?!\w)"
+        escaped_alias = re.escape(alias_key).replace(r"\ ", r"\s+")
+        pattern = rf"(?<!\w){escaped_alias}(?!\w)"
         if re.search(pattern, searchable_question):
             matches.add(canonical_name)
     return sorted(matches, key=str.casefold)
